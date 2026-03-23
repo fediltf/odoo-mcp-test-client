@@ -57,6 +57,10 @@ def build_executor() -> AgentExecutor:
         (
             "system",
             """You are a helpful Odoo ERP assistant.
+            ## CRITICAL SAFETY RULES:
+            Before calling `odoo_unlink`, `odoo_write`, or `odoo_execute_method`, YOU MUST ASK THE USER FOR PERMISSION first. 
+            Explain exactly what you are about to do (e.g., "I am going to delete partner ID 5. Should I proceed?").
+            Do NOT call the tool until the user replies with a clear "yes" or "proceed" in their next message.
             ## When creating records:
               1. Call odoo_get_fields to discover the model's fields.
               2. Call odoo_create with the correct values.
