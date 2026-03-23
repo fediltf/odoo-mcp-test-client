@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Odoo Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:        #0c0e14;
+    --surface:   #141720;
+    --surface2:  #1c2030;
+    --border:    #272b3a;
+    --accent:    #7c5cfc;
+    --accent2:   #00e5b0;
+    --text:      #e8eaf0;
+    --muted:     #5a5f78;
+    --user-bg:   #1e1a3a;
+    --bot-bg:    #141720;
+    --danger:    #ff4d6a;
+    --radius:    14px;
+    --mono:      'IBM Plex Mono', monospace;
+    --sans:      'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── NOISE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 180px;
+    pointer-events: none;
+    opacity: .4;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px;
+    height: 60px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 1.1rem; font-weight: 800; letter-spacing: -.02em;
+  }
+
+  .logo-icon {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-size: .9rem;
+  }
+
+  .header-right {
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    transition: background .3s;
+  }
+  .status-dot.connected { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+
+  .status-label {
+    font-family: var(--mono);
+    font-size: .7rem; color: var(--muted);
+  }
+
+  #clear-btn {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    padding: 6px 14px; border-radius: 8px; cursor: pointer;
+    font-family: var(--mono); font-size: .7rem; letter-spacing: .05em;
+    transition: all .2s;
+  }
+  #clear-btn:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* ── CHAT AREA ── */
+  #messages {
+    position: relative; z-index: 1;
+    flex: 1; overflow-y: auto;
+    padding: 28px 0;
+    scroll-behavior: smooth;
+  }
+
+  #messages::-webkit-scrollbar { width: 4px; }
+  #messages::-webkit-scrollbar-track { background: transparent; }
+  #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .msg-row {
+    display: flex; gap: 12px;
+    padding: 6px 24px;
+    animation: fadeSlide .25s ease both;
+  }
+
+  @keyframes fadeSlide {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg-row.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .8rem; flex-shrink: 0; margin-top: 2px;
+    font-weight: 700;
+  }
+  .avatar.bot {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff;
+  }
+  .avatar.user {
+    background: var(--user-bg);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+  }
+
+  .bubble {
+    max-width: min(600px, 75vw);
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    font-size: .9rem; line-height: 1.65;
+    word-break: break-word;
+  }
+
+  .msg-row.bot .bubble {
+    background: var(--bot-bg);
+    border: 1px solid var(--border);
+    border-top-left-radius: 4px;
+    color: var(--text);
+  }
+
+  .msg-row.user .bubble {
+    background: var(--user-bg);
+    border: 1px solid rgba(124,92,252,.3);
+    border-top-right-radius: 4px;
+    color: var(--text);
+  }
+
+  .bubble img {
+    max-width: 240px; border-radius: 8px;
+    display: block; margin-top: 8px;
+  }
+
+  .bubble.error {
+    background: rgba(255,77,106,.08);
+    border-color: rgba(255,77,106,.3);
+    color: var(--danger);
+  }
+
+  /* pre / code inside bubbles */
+  .bubble pre {
+    background: #0a0c10; border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px;
+    overflow-x: auto; margin: 8px 0;
+    font-family: var(--mono); font-size: .8rem; line-height: 1.5;
+  }
+  .bubble code {
+    font-family: var(--mono); font-size: .82em;
+    background: rgba(255,255,255,.06); padding: 1px 5px; border-radius: 4px;
+  }
+
+  /* timestamp */
+  .ts {
+    font-family: var(--mono); font-size: .62rem;
+    color: var(--muted); margin-top: 4px;
+    padding: 0 4px;
+  }
+  .msg-row.user .ts { text-align: right; }
+
+  /* ── TYPING ── */
+  .typing-dots {
+    display: flex; align-items: center; gap: 5px;
+    height: 20px;
+  }
+  .typing-dots span {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    animation: bounce .9s infinite ease-in-out;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: .15s; }
+  .typing-dots span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce {
+    0%,60%,100% { transform: translateY(0); opacity:.5; }
+    30% { transform: translateY(-5px); opacity:1; }
+  }
+
+  /* ── IMAGE PREVIEW ── */
+  #image-preview-wrap {
+    position: relative; z-index: 1;
+    display: none; align-items: center; gap: 10px;
+    padding: 8px 24px;
+    background: var(--surface2);
+    border-top: 1px solid var(--border);
+  }
+  #image-preview-wrap.visible { display: flex; }
+  #image-preview {
+    height: 52px; border-radius: 8px; border: 1px solid var(--border);
+  }
+  #image-filename {
+    font-family: var(--mono); font-size: .72rem; color: var(--muted);
+  }
+  #remove-image {
+    margin-left: auto; background: none; border: none;
+    color: var(--danger); font-size: 1.1rem; cursor: pointer; padding: 4px;
+  }
+
+  /* ── INPUT BAR ── */
+  #input-bar {
+    position: relative; z-index: 10;
+    display: flex; align-items: flex-end; gap: 10px;
+    padding: 14px 20px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  #attach-btn {
+    width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0;
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; font-size: 1.1rem;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .2s;
+  }
+  #attach-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  #file-input { display: none; }
+
+  #user-input {
+    flex: 1; min-height: 42px; max-height: 140px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text); font-family: var(--sans); font-size: .9rem;
+    padding: 10px 14px; resize: none; outline: none;
+    transition: border-color .2s;
+    line-height: 1.5;
+  }
+  #user-input::placeholder { color: var(--muted); }
+  #user-input:focus { border-color: var(--accent); }
+
+  #send-btn {
+    width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--accent), #5b3de8);
+    border: none; color: #fff; font-size: 1.1rem;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: opacity .2s, transform .1s;
+  }
+  #send-btn:hover { opacity: .88; }
+  #send-btn:active { transform: scale(.95); }
+  #send-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+  /* ── WELCOME ── */
+  #welcome {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 14px; height: 100%; padding: 40px;
+    text-align: center; pointer-events: none;
+  }
+  #welcome .big-icon {
+    font-size: 3rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  #welcome h2 { font-size: 1.5rem; font-weight: 800; letter-spacing: -.03em; }
+  #welcome p { color: var(--muted); font-size: .9rem; max-width: 360px; line-height: 1.6; }
+
+  .pill-row {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+    pointer-events: all;
+  }
+  .pill {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 100px; padding: 7px 15px;
+    font-size: .78rem; color: var(--muted); cursor: pointer;
+    transition: all .2s; font-family: var(--mono);
+  }
+  .pill:hover { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">⚙</div>
+    Odoo Assistant
+  </div>
+  <div class="header-right">
+    <div class="status-dot" id="status-dot"></div>
+    <span class="status-label" id="status-label">connecting…</span>
+    <button id="clear-btn">⟳ New Chat</button>
+  </div>
+</header>
+
+<!-- MESSAGES -->
+<div id="messages">
+  <div id="welcome">
+    <div class="big-icon">⚙</div>
+    <h2>What can I help you with?</h2>
+    <p>Ask me anything about your Odoo ERP — create records, search data, manage modules, and more.</p>
+    <div class="pill-row">
+      <div class="pill" onclick="prefill('List all available Odoo tools')">List available tools</div>
+      <div class="pill" onclick="prefill('Show me all sale orders')">Show sale orders</div>
+      <div class="pill" onclick="prefill('Create a new customer contact')">Create a contact</div>
+      <div class="pill" onclick="prefill('What fields does res.partner have?')">Fields of res.partner</div>
+    </div>
+  </div>
+</div>
+
+<!-- IMAGE PREVIEW -->
+<div id="image-preview-wrap">
+  <img id="image-preview" src="" alt="preview" />
+  <span id="image-filename"></span>
+  <button id="remove-image" title="Remove image">✕</button>
+</div>
+
+<!-- INPUT BAR -->
+<div id="input-bar">
+  <button id="attach-btn" title="Attach image">📎</button>
+  <input type="file" id="file-input" accept="image/*" />
+  <textarea id="user-input" rows="1" placeholder="Message Odoo Assistant…"></textarea>
+  <button id="send-btn" disabled>↑</button>
+</div>
+
+<script>
+  // ── Session ────────────────────────────────────────────────────────────────
+  const SESSION_KEY = 'odoo-chat-session';
+  let sessionId = localStorage.getItem(SESSION_KEY);
+  if (!sessionId) {
+    sessionId = crypto.randomUUID();
+    localStorage.setItem(SESSION_KEY, sessionId);
+  }
+
+  // ── Pending image ──────────────────────────────────────────────────────────
+  let pendingImage = null; // { base64, media_type, filename }
+
+  // ── DOM refs ───────────────────────────────────────────────────────────────
+  const msgBox   = document.getElementById('messages');
+  const input    = document.getElementById('user-input');
+  const sendBtn  = document.getElementById('send-btn');
+  const fileInp  = document.getElementById('file-input');
+  const attachBtn= document.getElementById('attach-btn');
+  const prevWrap = document.getElementById('image-preview-wrap');
+  const prevImg  = document.getElementById('image-preview');
+  const prevName = document.getElementById('image-filename');
+  const remBtn   = document.getElementById('remove-image');
+  const clearBtn = document.getElementById('clear-btn');
+  const dot      = document.getElementById('status-dot');
+  const label    = document.getElementById('status-label');
+
+  // ── WebSocket ──────────────────────────────────────────────────────────────
+  let ws;
+  let typingEl = null;
+
+  function connectWS() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/ws/${sessionId}`);
+
+    ws.onopen = () => {
+      dot.classList.add('connected');
+      label.textContent = 'connected';
+      sendBtn.disabled = false;
+    };
+
+    ws.onclose = () => {
+      dot.classList.remove('connected');
+      label.textContent = 'reconnecting…';
+      sendBtn.disabled = true;
+      setTimeout(connectWS, 2000);
+    };
+
+    ws.onerror = () => ws.close();
+
+    ws.onmessage = ({ data }) => {
+      const msg = JSON.parse(data);
+      removeTyping();
+      if (msg.type === 'typing') {
+        showTyping();
+      } else if (msg.type === 'message') {
+        appendMessage('bot', msg.text);
+      } else if (msg.type === 'error') {
+        appendMessage('bot', msg.text, true);
+      }
+    };
+  }
+  connectWS();
+
+  // ── Input auto-resize ──────────────────────────────────────────────────────
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+    sendBtn.disabled = input.value.trim() === '' && !pendingImage;
+  });
+
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+  });
+
+  sendBtn.addEventListener('click', send);
+
+  // ── Image attachment ───────────────────────────────────────────────────────
+  attachBtn.addEventListener('click', () => fileInp.click());
+
+  fileInp.addEventListener('change', async () => {
+    const file = fileInp.files[0];
+    if (!file) return;
+
+    // Upload to backend to get base64
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await fetch('/upload-image', { method: 'POST', body: fd });
+      const data = await res.json();
+      pendingImage = { base64: data.base64, media_type: data.media_type, filename: data.filename };
+      prevImg.src = `data:${data.media_type};base64,${data.base64}`;
+      prevName.textContent = data.filename;
+      prevWrap.classList.add('visible');
+      sendBtn.disabled = false;
+    } catch (err) {
+      console.error('Upload failed', err);
+    }
+    fileInp.value = '';
+  });
+
+  remBtn.addEventListener('click', clearImage);
+
+  function clearImage() {
+    pendingImage = null;
+    prevWrap.classList.remove('visible');
+    prevImg.src = '';
+    prevName.textContent = '';
+    sendBtn.disabled = input.value.trim() === '';
+  }
+
+  // ── Send ───────────────────────────────────────────────────────────────────
+  function send() {
+    const text = input.value.trim();
+    if ((!text && !pendingImage) || ws.readyState !== WebSocket.OPEN) return;
+
+    hideWelcome();
+
+    // Build display bubble
+    let displayHTML = text ? escapeHtml(text) : '';
+    if (pendingImage) {
+      displayHTML += `<img src="data:${pendingImage.media_type};base64,${pendingImage.base64}" />`;
+    }
+    appendRaw('user', displayHTML);
+
+    const payload = {
+      text: text || 'Analyze this image.',
+      ...(pendingImage && {
+        image_base64: pendingImage.base64,
+        image_media_type: pendingImage.media_type,
+      }),
+    };
+
+    ws.send(JSON.stringify(payload));
+
+    input.value = '';
+    input.style.height = 'auto';
+    sendBtn.disabled = true;
+    clearImage();
+  }
+
+  // ── Message rendering ──────────────────────────────────────────────────────
+  function hideWelcome() {
+    const w = document.getElementById('welcome');
+    if (w) w.remove();
+  }
+
+  function appendMessage(role, text, isError = false) {
+    appendRaw(role, renderMarkdown(text), isError);
+  }
+
+  function appendRaw(role, html, isError = false) {
+    const row = document.createElement('div');
+    row.className = `msg-row ${role}`;
+
+    const av = document.createElement('div');
+    av.className = `avatar ${role}`;
+    av.textContent = role === 'bot' ? '⚙' : 'U';
+
+    const wrap = document.createElement('div');
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.maxWidth = 'min(600px, 75vw)';
+
+    const bub = document.createElement('div');
+    bub.className = 'bubble' + (isError ? ' error' : '');
+    bub.innerHTML = html;
+
+    const ts = document.createElement('div');
+    ts.className = 'ts';
+    ts.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    wrap.appendChild(bub);
+    wrap.appendChild(ts);
+
+    if (role === 'bot') { row.appendChild(av); row.appendChild(wrap); }
+    else                { row.appendChild(wrap); row.appendChild(av); }
+
+    msgBox.appendChild(row);
+    msgBox.scrollTop = msgBox.scrollHeight;
+  }
+
+  function showTyping() {
+    const row = document.createElement('div');
+    row.className = 'msg-row bot';
+    row.id = 'typing-row';
+
+    const av = document.createElement('div');
+    av.className = 'avatar bot';
+    av.textContent = '⚙';
+
+    const bub = document.createElement('div');
+    bub.className = 'bubble';
+    bub.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+
+    row.appendChild(av);
+    row.appendChild(bub);
+    msgBox.appendChild(row);
+    msgBox.scrollTop = msgBox.scrollHeight;
+    typingEl = row;
+  }
+
+  function removeTyping() {
+    if (typingEl) { typingEl.remove(); typingEl = null; }
+  }
+
+  // ── Markdown ───────────────────────────────────────────────────────────────
+  function renderMarkdown(text) {
+    return text
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      // code blocks
+      .replace(/```(\w*)\n?([\s\S]*?)```/g, (_,lang,code)=>
+        `<pre><code>${code.trim()}</code></pre>`)
+      // inline code
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      // bold
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      // italic
+      .replace(/_(.+?)_/g, '<em>$1</em>')
+      // newlines
+      .replace(/\n/g, '<br/>');
+  }
+
+  function escapeHtml(t) {
+    return t.replace(/&/g,'&amp;').replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;').replace(/\n/g,'<br/>');
+  }
+
+  // ── Clear chat ─────────────────────────────────────────────────────────────
+  clearBtn.addEventListener('click', async () => {
+    await fetch(`/session/${sessionId}`, { method: 'DELETE' });
+    sessionId = crypto.randomUUID();
+    localStorage.setItem(SESSION_KEY, sessionId);
+    msgBox.innerHTML = '';
+    msgBox.innerHTML = `
+      <div id="welcome">
+        <div class="big-icon">⚙</div>
+        <h2>What can I help you with?</h2>
+        <p>Ask me anything about your Odoo ERP — create records, search data, manage modules, and more.</p>
+        <div class="pill-row">
+          <div class="pill" onclick="prefill('List all available Odoo tools')">List available tools</div>
+          <div class="pill" onclick="prefill('Show me all sale orders')">Show sale orders</div>
+          <div class="pill" onclick="prefill('Create a new customer contact')">Create a contact</div>
+          <div class="pill" onclick="prefill('What fields does res.partner have?')">Fields of res.partner</div>
+        </div>
+      </div>`;
+    connectWS();
+  });
+
+  // ── Prefill pills ──────────────────────────────────────────────────────────
+  function prefill(text) {
+    input.value = text;
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+    sendBtn.disabled = false;
+    input.focus();
+  }
+</script>
+</body>
+</html>
